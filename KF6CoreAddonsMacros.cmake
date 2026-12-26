@@ -53,6 +53,10 @@ function(kcoreaddons_add_plugin plugin)
     string(REPLACE "-" "_" PLUGIN_FACTORY_NAME ${PLUGIN_FACTORY_NAME})
     target_compile_definitions(${plugin} PRIVATE KPLUGINFACTORY_PLUGIN_CLASS_INTERNAL_NAME=${PLUGIN_FACTORY_NAME})
 
+    # Sources are often added with target_sources() afterwards, so look at them once the directory is processed.
+    # Deferred calls evaluate their arguments late, hence the EVAL to pass on the current plugin name.
+    cmake_language(EVAL CODE "cmake_language(DEFER CALL _kcoreaddons_add_json_dependencies [[${plugin}]])")
+
     # If we have static plugins there are no plugins to install
     if (ARGS_STATIC)
         return()
@@ -75,6 +79,33 @@ function(kcoreaddons_add_plugin plugin)
             install(TARGETS ${plugin} DESTINATION ${KDE_INSTALL_PLUGINDIR})
         endif()
     endif()
+endfunction()
+
+# Internal: makes the sources of a plugin depend on the JSON files they embed.
+#
+# When only the JSON file changes, AUTOMOC regenerates the .moc file that contains it. Ninja doesn't know that
+# this step changes the .moc file, so without this dependency only the next build would recompile the plugin.
+function(_kcoreaddons_add_json_dependencies plugin)
+    get_target_property(sources ${plugin} SOURCES)
+    foreach(source IN LISTS sources)
+        get_filename_component(source_path "${source}" ABSOLUTE)
+        if (NOT source_path MATCHES "\\.(cpp|cc|cxx)$" OR NOT EXISTS "${source_path}")
+            continue()
+        endif()
+        file(READ "${source_path}" content)
+        string(REGEX MATCHALL "K_PLUGIN_(CLASS|FACTORY)_WITH_JSON[ \t\r\n]*\\([^\";]*\"[^\";]+\"" macros "${content}")
+        get_filename_component(source_dir "${source_path}" DIRECTORY)
+        foreach(macro IN LISTS macros)
+            string(REGEX REPLACE ".*\"([^\"]+)\"$" "\\1" json "${macro}")
+            foreach(dir IN ITEMS "${source_dir}" "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}")
+                get_filename_component(json_path "${json}" ABSOLUTE BASE_DIR "${dir}")
+                if (EXISTS "${json_path}")
+                    set_property(SOURCE "${source}" APPEND PROPERTY OBJECT_DEPENDS "${json_path}")
+                    break()
+                endif()
+            endforeach()
+        endforeach()
+    endforeach()
 endfunction()
 
 # This macro imports the plugins for the given namespace that were

@@ -2,6 +2,10 @@
 
 Sonic Frameworks Core Addons provides everyday helpers that many SonicDE apps share, such as file size formatting and app information.
 
+## Unreleased
+
+- Behind the scenes: developers now get a plugin rebuilt right away after changing only its description file.
+
 ## 6.31.0 (2026-10-20)
 
 No SonicDE-specific changes in this release; it brings the package up to date with upstream.
